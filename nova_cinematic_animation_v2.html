@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Rajdhani:wght@300;400;600&family=Share+Tech+Mono&display=swap');
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+body{background:#000509;display:flex;justify-content:center;align-items:center;min-height:100vh;font-family:'Rajdhani',sans-serif;overflow:hidden}
+#scene{position:relative;width:100vw;height:600px;overflow:hidden;cursor:none}
+#three-canvas{display:block;width:100%!important;height:600px!important}
+
+/* Custom cursor */
+#cursor{position:absolute;width:12px;height:12px;border:1.5px solid #00d4ff;border-radius:50%;pointer-events:none;z-index:100;transform:translate(-50%,-50%);transition:width .15s,height .15s,opacity .15s;mix-blend-mode:screen}
+#cursor-trail{position:absolute;width:40px;height:40px;border:0.5px solid rgba(0,212,255,0.25);border-radius:50%;pointer-events:none;z-index:99;transform:translate(-50%,-50%);transition:left .12s ease,top .12s ease}
+
+/* Scanlines */
+#scanlines{position:absolute;inset:0;z-index:30;pointer-events:none;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,212,255,0.015) 2px,rgba(0,212,255,0.015) 4px)}
+
+/* Vignette */
+#vignette{position:absolute;inset:0;z-index:29;pointer-events:none;background:radial-gradient(ellipse at center,transparent 45%,rgba(0,0,8,0.75) 100%)}
+
+/* Corner HUD markers */
+.corner{position:absolute;width:24px;height:24px;z-index:25;pointer-events:none}
+.corner.tl{top:20px;left:20px;border-top:1px solid rgba(0,212,255,0.6);border-left:1px solid rgba(0,212,255,0.6)}
+.corner.tr{top:20px;right:20px;border-top:1px solid rgba(0,212,255,0.6);border-right:1px solid rgba(0,212,255,0.6)}
+.corner.bl{bottom:20px;left:20px;border-bottom:1px solid rgba(0,212,255,0.6);border-left:1px solid rgba(0,212,255,0.6)}
+.corner.br{bottom:20px;right:20px;border-bottom:1px solid rgba(0,212,255,0.6);border-right:1px solid rgba(0,212,255,0.6)}
+
+/* Status chips */
+#status-tl{position:absolute;top:20px;left:52px;z-index:25;pointer-events:none;font-family:'Share Tech Mono',monospace;font-size:9px;color:rgba(0,212,255,0.55);letter-spacing:.12em;line-height:1.6}
+#status-tr{position:absolute;top:20px;right:52px;z-index:25;pointer-events:none;font-family:'Share Tech Mono',monospace;font-size:9px;color:rgba(0,212,255,0.55);letter-spacing:.12em;text-align:right;line-height:1.6}
+
+/* Logo overlay */
+#logo-overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:10}
+#logo-svg-wrap{animation:logoBob 3s ease-in-out infinite;filter:drop-shadow(0 0 14px #00d4ff) drop-shadow(0 0 40px rgba(0,212,255,.45))}
+@keyframes logoBob{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-9px) scale(1.025)}}
+
+/* Orbit rings */
+.orbit-ring{position:absolute;border-radius:50%;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none;z-index:9}
+.orbit-ring:nth-child(1){width:200px;height:200px;border:1px solid rgba(0,212,255,.18);animation:orbitSpin 18s linear infinite}
+.orbit-ring:nth-child(2){width:260px;height:260px;border:.5px solid rgba(124,58,237,.2);animation:orbitSpin 28s linear infinite reverse}
+.orbit-ring:nth-child(3){width:330px;height:330px;border:.5px solid rgba(0,212,255,.1);animation:orbitSpin 38s linear infinite}
+@keyframes orbitSpin{from{transform:translate(-50%,-50%) rotate(0deg)}to{transform:translate(-50%,-50%) rotate(360deg)}}
+
+/* Orbit dots */
+.orbit-dot{position:absolute;width:5px;height:5px;border-radius:50%;background:#00d4ff;box-shadow:0 0 8px #00d4ff,0 0 16px rgba(0,212,255,.5);animation:inherit}
+.orbit-dot.purple{background:#a855f7;box-shadow:0 0 8px #a855f7,0 0 14px rgba(168,85,247,.4)}
+.orbit-dot.blue{background:#38bdf8;box-shadow:0 0 8px #38bdf8}
+.ring-1 .orbit-dot{top:-2.5px;left:calc(50% - 2.5px)}
+.ring-2 .orbit-dot{bottom:-2.5px;right:calc(50% - 2.5px)}
+.ring-3 .orbit-dot{top:-2.5px;right:calc(50% - 2.5px)}
+
+/* HUD bottom */
+#hud{position:absolute;bottom:28px;left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:8px;z-index:20;pointer-events:none}
+
+#wordmark{font-family:'Bebas Neue',sans-serif;font-size:56px;letter-spacing:.16em;background:linear-gradient(90deg,#00d4ff,#a855f7,#38bdf8,#00d4ff,#a855f7);background-size:300% auto;-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;animation:shimmer 5s linear infinite;filter:drop-shadow(0 0 10px rgba(0,212,255,.5))}
+@keyframes shimmer{0%{background-position:0% center}100%{background-position:300% center}}
+
+#tagline{font-size:10px;letter-spacing:.5em;text-transform:uppercase;color:rgba(74,122,138,0.8);font-weight:300;margin-top:-4px}
+
+/* Now playing pill */
+#np-pill{display:flex;align-items:center;gap:10px;background:rgba(0,5,14,.65);border:.5px solid rgba(0,212,255,.35);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-radius:40px;padding:7px 16px;position:relative;overflow:hidden}
+#np-pill::before{content:'';position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,212,255,.04),transparent,rgba(168,85,247,.04));pointer-events:none}
+
+#eq-bars{display:flex;align-items:flex-end;gap:2px;height:14px}
+.eq-bar{width:3px;border-radius:1px;background:#00d4ff;animation:eqAnim var(--dur,.6s) ease-in-out infinite alternate;animation-delay:var(--delay,0s);box-shadow:0 0 4px rgba(0,212,255,.5)}
+@keyframes eqAnim{from{height:2px}to{height:var(--max-h,12px)}}
+
+#song-name{font-family:'Share Tech Mono',monospace;font-size:11px;letter-spacing:.18em;color:rgba(160,205,216,.9)}
+
+#np-badge{font-family:'Share Tech Mono',monospace;font-size:8px;letter-spacing:.1em;color:rgba(168,85,247,.8);border:.5px solid rgba(168,85,247,.35);border-radius:3px;padding:1px 5px}
+
+/* Progress */
+#progress-wrap{display:flex;align-items:center;gap:10px}
+#timer,#duration{font-family:'Share Tech Mono',monospace;font-size:10px;color:rgba(74,122,138,.9);min-width:34px}
+#duration{text-align:left}#timer{text-align:right}
+#progress-track{width:220px;height:2px;background:rgba(255,255,255,.06);border-radius:2px;position:relative;overflow:visible}
+#progress-fill{height:100%;width:0%;background:linear-gradient(90deg,#00d4ff,#a855f7);border-radius:2px;box-shadow:0 0 8px rgba(0,212,255,.6),0 0 20px rgba(0,212,255,.25);animation:progressAnim 202s linear forwards;position:relative}
+#progress-fill::after{content:'';position:absolute;right:-3px;top:50%;transform:translateY(-50%);width:6px;height:6px;border-radius:50%;background:#fff;box-shadow:0 0 6px #00d4ff,0 0 12px rgba(0,212,255,.5)}
+@keyframes progressAnim{from{width:0%}to{width:100%}}
+
+/* Waveform */
+#waveform{display:flex;align-items:center;gap:2px;height:44px}
+.wave-bar{width:4px;border-radius:2px;animation:waveAnim var(--wdur,.5s) ease-in-out infinite alternate;animation-delay:var(--wdelay,0s)}
+@keyframes waveAnim{from{height:2px;opacity:.4}to{height:var(--wmax,20px);opacity:1}}
+
+/* Spectrum side bars */
+#spec-left,#spec-right{position:absolute;top:50%;transform:translateY(-50%);z-index:15;pointer-events:none;display:flex;flex-direction:column;gap:3px;padding:0 12px}
+#spec-left{left:0;align-items:flex-start}#spec-right{right:0;align-items:flex-end}
+.spec-bar{height:3px;border-radius:1px;background:linear-gradient(90deg,rgba(0,212,255,.6),rgba(0,212,255,.15));animation:specAnim var(--sdur,.5s) ease-in-out infinite alternate;animation-delay:var(--sdelay,0s)}
+#spec-right .spec-bar{background:linear-gradient(270deg,rgba(168,85,247,.6),rgba(168,85,247,.15))}
+@keyframes specAnim{from{width:var(--smin,10px);opacity:.4}to{width:var(--smax,60px);opacity:.9}}
+
+/* Interaction ripple */
+.ripple{position:absolute;border-radius:50%;border:1px solid rgba(0,212,255,.7);pointer-events:none;z-index:50;animation:rippleOut .8s ease-out forwards}
+@keyframes rippleOut{from{width:0;height:0;opacity:.9;transform:translate(-50%,-50%)}to{width:120px;height:120px;opacity:0;transform:translate(-50%,-50%)}}
+
+/* Glitch effect */
+@keyframes glitch{0%,97%,100%{transform:none;clip-path:none}98%{transform:translateX(-3px);clip-path:polygon(0 20%,100% 20%,100% 40%,0 40%)}99%{transform:translateX(3px);clip-path:polygon(0 60%,100% 60%,100% 80%,0 80%)}}
+#wordmark{animation:shimmer 5s linear infinite,glitch 8s steps(1) infinite}
+</style>
+</head>
+<body>
+<div id="scene">
+  <canvas id="three-canvas"></canvas>
+  <div id="scanlines"></div>
+  <div id="vignette"></div>
+  <div id="cursor"></div>
+  <div id="cursor-trail"></div>
+
+  <div class="corner tl"></div>
+  <div class="corner tr"></div>
+  <div class="corner bl"></div>
+  <div class="corner br"></div>
+
+  <div id="status-tl">SYS:ONLINE<br>FREQ: 432.0 Hz<br>BPM: 128</div>
+  <div id="status-tr">NØVA v2.4<br>STREAM:LIVE<br><span id="live-dot" style="color:#ff3b3b;animation:blink 1s infinite">●</span> REC</div>
+
+  <div class="orbit-ring ring-1"><div class="orbit-dot"></div></div>
+  <div class="orbit-ring ring-2"><div class="orbit-dot purple"></div></div>
+  <div class="orbit-ring ring-3"><div class="orbit-dot blue"></div></div>
+
+  <div id="logo-overlay">
+    <div id="logo-svg-wrap">
+      <svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 41 41" fill="none">
+        <path d="M37.532 16.87a9.963 9.963 0 0 0-.856-8.184 10.078 10.078 0 0 0-10.855-4.835A9.964 9.964 0 0 0 18.306.5a10.079 10.079 0 0 0-9.614 6.977 9.967 9.967 0 0 0-6.664 4.834 10.08 10.08 0 0 0 1.24 11.817 9.965 9.965 0 0 0 .856 8.185 10.079 10.079 0 0 0 10.855 4.835 9.965 9.965 0 0 0 7.516 3.35 10.078 10.078 0 0 0 9.617-6.981 9.967 9.967 0 0 0 6.663-4.834 10.079 10.079 0 0 0-1.243-11.813zM22.498 37.886a7.474 7.474 0 0 1-4.799-1.735c.061-.033.168-.091.237-.134l7.964-4.6a1.294 1.294 0 0 0 .655-1.134V19.054l3.366 1.944a.12.12 0 0 1 .066.092v9.299a7.505 7.505 0 0 1-7.49 7.496zM6.392 31.006a7.471 7.471 0 0 1-.894-5.023c.06.036.162.099.237.141l7.964 4.6a1.297 1.297 0 0 0 1.308 0l9.724-5.614v3.888a.12.12 0 0 1-.048.103l-8.051 4.649a7.504 7.504 0 0 1-10.24-2.744zM4.297 13.62A7.469 7.469 0 0 1 8.2 10.333c0 .068-.004.19-.004.274v9.201a1.294 1.294 0 0 0 .654 1.132l9.723 5.614-3.366 1.944a.12.12 0 0 1-.114.012L7.044 23.86a7.504 7.504 0 0 1-2.747-10.24zm27.658 6.437l-9.724-5.615 3.367-1.943a.121.121 0 0 1 .114-.012l8.048 4.648a7.498 7.498 0 0 1-1.158 13.528v-9.476a1.293 1.293 0 0 0-.647-1.13zm3.35-5.043c-.059-.037-.162-.099-.236-.141l-7.965-4.6a1.298 1.298 0 0 0-1.308 0l-9.723 5.614v-3.888a.12.12 0 0 1 .048-.103l8.05-4.645a7.497 7.497 0 0 1 11.135 7.763zm-21.063 6.929l-3.367-1.944a.12.12 0 0 1-.065-.092v-9.299a7.497 7.497 0 0 1 12.293-5.756 6.94 6.94 0 0 0-.236.134l-7.965 4.6a1.294 1.294 0 0 0-.654 1.132l-.006 11.225zm1.829-3.943l4.33-2.501 4.332 2.498v4.996l-4.331 2.5-4.331-2.5V18z" fill="#00d4ff"/>
+      </svg>
+    </div>
+  </div>
+
+  <div id="spec-left"></div>
+  <div id="spec-right"></div>
+
+  <div id="hud">
+    <div id="wordmark">NØVA</div>
+    <div id="tagline">Sound · Vision · Frequency</div>
+    <div id="np-pill">
+      <div id="eq-bars"></div>
+      <span id="song-name">ECLIPSE OF SOUND</span>
+      <span id="np-badge">LIVE</span>
+    </div>
+    <div id="progress-wrap">
+      <span id="timer">0:00</span>
+      <div id="progress-track"><div id="progress-fill"></div></div>
+      <span id="duration">3:22</span>
+    </div>
+    <div id="waveform"></div>
+  </div>
+</div>
+
+<style>@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}</style>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+const PRIMARY=0x00d4ff,PRI_S='#00d4ff',BG=0x000509;
+
+/* EQ bars */
+const eqC=document.getElementById('eq-bars');
+[8,14,10,16,12,9,15,11,13,7].forEach((h,i)=>{
+  const b=document.createElement('div');b.className='eq-bar';
+  b.style.setProperty('--dur',(0.35+i*.032)+'s');
+  b.style.setProperty('--delay',(i*.065)+'s');
+  b.style.setProperty('--max-h',h+'px');
+  eqC.appendChild(b);
+});
+
+/* Spectrum side bars */
+const specL=document.getElementById('spec-left'),specR=document.getElementById('spec-right');
+const specData=[55,40,72,30,85,48,65,35,78,42,60,38,70,44,52];
+specData.forEach((mx,i)=>{
+  [specL,specR].forEach(c=>{
+    const b=document.createElement('div');b.className='spec-bar';
+    const mn=mx*.3;
+    b.style.setProperty('--smin',mn+'px');b.style.setProperty('--smax',mx+'px');
+    b.style.setProperty('--sdur',(0.3+i*.04)+'s');b.style.setProperty('--sdelay',(i*.06)+'s');
+    c.appendChild(b);
+  });
+});
+
+/* Waveform */
+const waveC=document.getElementById('waveform');
+const wColors=[PRI_S,'#a855f7','#38bdf8','#00d4ff','#c084fc','#7dd3fc'];
+const wMax=[10,18,28,36,44,52,60,52,44,52,60,68,60,52,44,52,60,52,44,36,28,36,44,52,44,36,28,20,14,18,24,16];
+for(let i=0;i<32;i++){
+  const b=document.createElement('div');b.className='wave-bar';
+  const mx=wMax[i]||16;const dur=(0.28+Math.random()*.55).toFixed(2);
+  const delay=(i*.03).toFixed(3);const color=wColors[i%wColors.length];
+  b.style.background=color;b.style.boxShadow=`0 0 5px ${color}99`;
+  b.style.setProperty('--wdur',dur+'s');b.style.setProperty('--wdelay',delay+'s');
+  b.style.setProperty('--wmax',mx+'px');b.style.height='2px';
+  waveC.appendChild(b);
+}
+
+/* Timer */
+let elapsed=0;const timerEl=document.getElementById('timer');
+setInterval(()=>{
+  elapsed=Math.min(elapsed+.5,202);
+  const m=Math.floor(elapsed/60),s=Math.floor(elapsed%60);
+  timerEl.textContent=`${m}:${s<10?'0':''}${s}`;
+},500);
+
+/* Live frequency display */
+const freqEl=document.getElementById('status-tl');
+setInterval(()=>{
+  const hz=(432+Math.random()*2-.5-.5).toFixed(1);
+  const bpm=128+Math.floor(Math.random()*3-1);
+  freqEl.innerHTML=`SYS:ONLINE<br>FREQ: ${hz} Hz<br>BPM: ${bpm}`;
+},1200);
+
+/* Custom cursor */
+const cur=document.getElementById('cursor'),trail=document.getElementById('cursor-trail');
+let mx=window.innerWidth/2,my=300,tx=mx,ty=my;
+const scene2=document.getElementById('scene');
+scene2.addEventListener('mousemove',e=>{
+  const r=scene2.getBoundingClientRect();
+  mx=e.clientX-r.left;my=e.clientY-r.top;
+  cur.style.left=mx+'px';cur.style.top=my+'px';
+});
+setInterval(()=>{tx+=(mx-tx)*.15;ty+=(my-ty)*.15;trail.style.left=tx+'px';trail.style.top=ty+'px';},16);
+
+/* Click ripple */
+scene2.addEventListener('click',e=>{
+  const r=scene2.getBoundingClientRect();
+  const rip=document.createElement('div');rip.className='ripple';
+  rip.style.left=(e.clientX-r.left)+'px';rip.style.top=(e.clientY-r.top)+'px';
+  scene2.appendChild(rip);setTimeout(()=>rip.remove(),800);
+});
+
+/* Three.js */
+const canvas=document.getElementById('three-canvas');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(window.innerWidth,600);
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.4;
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(BG);
+scene.fog=new THREE.FogExp2(BG,.05);
+
+const camera=new THREE.PerspectiveCamera(55,window.innerWidth/600,.1,100);
+camera.position.set(0,.6,7);
+
+/* Lights */
+scene.add(new THREE.AmbientLight(0x060e14));
+const addPt=(c,i,x,y,z)=>{const l=new THREE.PointLight(c,i,24);l.position.set(x,y,z);scene.add(l);return l;};
+const pL1=addPt(PRIMARY,10,0,3,4);
+const pL2=addPt(PRIMARY,6,0,-2,3);
+const pL3=addPt(0xa855f7,7,0,0,0);
+const pL4=addPt(0x38bdf8,5,0,0,0);
+const pL5=addPt(0xffffff,2,0,1,6);
+
+/* Floor with sharp reflective lines */
+const floor=new THREE.Mesh(
+  new THREE.PlaneGeometry(50,50),
+  new THREE.MeshStandardMaterial({color:0x08080f,roughness:.04,metalness:.98})
+);
+floor.rotation.x=-Math.PI/2;floor.position.y=-2.6;scene.add(floor);
+
+/* Multi-layered grid */
+const grid1=new THREE.GridHelper(50,50,PRIMARY,PRIMARY);
+grid1.position.y=-2.59;grid1.material.opacity=.18;grid1.material.transparent=true;scene.add(grid1);
+const grid2=new THREE.GridHelper(50,20,0xa855f7,0xa855f7);
+grid2.position.y=-2.58;grid2.material.opacity=.06;grid2.material.transparent=true;scene.add(grid2);
+
+/* Horizon glow plane */
+const hGlow=new THREE.Mesh(
+  new THREE.PlaneGeometry(50,.3),
+  new THREE.MeshBasicMaterial({color:PRIMARY,opacity:.35,transparent:true,side:THREE.DoubleSide})
+);
+hGlow.position.set(0,-2.58,0);hGlow.rotation.x=-Math.PI/2;scene.add(hGlow);
+
+/* Central floating geometry — icosahedron */
+const icoGeo=new THREE.IcosahedronGeometry(0.9,1);
+const icoMat=new THREE.MeshStandardMaterial({color:0x002233,roughness:.1,metalness:.95,wireframe:false,transparent:true,opacity:.85});
+const ico=new THREE.Mesh(icoGeo,icoMat);
+ico.position.set(0,-.3,0);scene.add(ico);
+const icoWire=new THREE.Mesh(icoGeo,new THREE.MeshBasicMaterial({color:PRIMARY,wireframe:true,transparent:true,opacity:.3}));
+icoWire.position.copy(ico.position);scene.add(icoWire);
+
+/* Outer shell ring of ico */
+const outerSphere=new THREE.Mesh(
+  new THREE.SphereGeometry(1.3,.6,6),
+  new THREE.MeshBasicMaterial({color:PRIMARY,wireframe:true,transparent:true,opacity:.08})
+);
+outerSphere.position.copy(ico.position);scene.add(outerSphere);
+
+/* Torus rings */
+const rings=[[2.2,.012,.004],[3.0,.009,-.003],[4.2,.007,.002]].map(([r,t,s])=>{
+  const m=new THREE.Mesh(new THREE.TorusGeometry(r,t,8,100),new THREE.MeshBasicMaterial({color:PRIMARY,opacity:.4,transparent:true}));
+  m.rotation.x=Math.PI/2;m.position.y=-.6;m.userData.s=s;scene.add(m);return m;
+});
+const purpRing=new THREE.Mesh(new THREE.TorusGeometry(2.6,.008,8,100),new THREE.MeshBasicMaterial({color:0xa855f7,opacity:.3,transparent:true}));
+purpRing.rotation.x=Math.PI/3;purpRing.position.y=-.4;scene.add(purpRing);
+
+/* Light beams */
+[-4.5,-2.8,2.8,4.5].forEach((x,i)=>{
+  const m=new THREE.Mesh(
+    new THREE.CylinderGeometry(.01,.25,14,8,1,true),
+    new THREE.MeshBasicMaterial({color:i%2===0?PRIMARY:0xa855f7,opacity:.06,transparent:true,side:THREE.DoubleSide})
+  );
+  m.position.set(x,-2.5+7,-1.5);scene.add(m);
+});
+
+/* Audio visualizer bars (3D) */
+const vizBars=[];const BAR_N=48;
+for(let i=0;i<BAR_N;i++){
+  const angle=(i/BAR_N)*Math.PI*2;
+  const r=2.8;
+  const geo=new THREE.BoxGeometry(.08,.05,.08);
+  const color=i%3===0?PRIMARY:i%3===1?0xa855f7:0x38bdf8;
+  const mat=new THREE.MeshBasicMaterial({color,transparent:true,opacity:.7});
+  const bar=new THREE.Mesh(geo,mat);
+  bar.position.set(Math.cos(angle)*r,-.6,Math.sin(angle)*r);
+  bar.rotation.y=-angle;
+  bar.userData={angle,phase:Math.random()*Math.PI*2,speed:.5+Math.random()*1.5,r};
+  scene.add(bar);vizBars.push(bar);
+}
+
+/* Particles — two layers */
+function makeParticles(N,spread,cPool,size,opacity){
+  const pos=new Float32Array(N*3),col=new Float32Array(N*3);
+  for(let i=0;i<N;i++){
+    pos[i*3]=(Math.random()-.5)*spread;pos[i*3+1]=(Math.random()-.5)*spread*.7;pos[i*3+2]=(Math.random()-.5)*spread*.6;
+    const c=cPool[Math.floor(Math.random()*cPool.length)];
+    col[i*3]=c.r;col[i*3+1]=c.g;col[i*3+2]=c.b;
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  g.setAttribute('color',new THREE.BufferAttribute(col,3));
+  const pts=new THREE.Points(g,new THREE.PointsMaterial({size,vertexColors:true,opacity,transparent:true}));
+  scene.add(pts);return g;
+}
+const cPool1=[new THREE.Color(PRIMARY),new THREE.Color(0xa855f7),new THREE.Color(0x38bdf8),new THREE.Color(0xffffff)];
+const cPool2=[new THREE.Color(PRIMARY),new THREE.Color(0xa855f7)];
+const pGeo1=makeParticles(400,18,cPool1,.055,.8);
+const pGeo2=makeParticles(150,10,cPool2,.03,.5);
+
+/* Resize */
+window.addEventListener('resize',()=>{
+  renderer.setSize(window.innerWidth,600);
+  camera.aspect=window.innerWidth/600;camera.updateProjectionMatrix();
+});
+
+/* Mouse parallax */
+let targetRX=0,targetRY=0,currentRX=0,currentRY=0;
+scene2.addEventListener('mousemove',e=>{
+  const r=scene2.getBoundingClientRect();
+  const nx=(e.clientX-r.left-r.width/2)/(r.width/2);
+  const ny=(e.clientY-r.top-r.height/2)/(r.height/2);
+  targetRX=ny*-.08;targetRY=nx*.12;
+});
+
+/* Animate */
+const clock=new THREE.Clock();
+(function animate(){
+  requestAnimationFrame(animate);
+  const t=clock.getElapsedTime();
+
+  /* Camera subtle drift + parallax */
+  currentRX+=(targetRX-currentRX)*.04;currentRY+=(targetRY-currentRY)*.04;
+  camera.position.x=Math.sin(t*.15)*.3+currentRY*1.2;
+  camera.position.y=.6+Math.sin(t*.08)*.15+currentRX*.8;
+  camera.lookAt(0,-.2,0);
+
+  /* Lights pulse */
+  pL1.intensity=10+Math.sin(t*1.4)*3;pL2.intensity=6+Math.sin(t*.9)*2;
+  pL3.intensity=7+Math.cos(t*1.2)*2.5;pL4.intensity=5+Math.sin(t*1.8)*1.5;
+  pL3.position.set(Math.sin(t*.38)*5,2,Math.cos(t*.38)*4-2);
+  pL4.position.set(Math.sin(t*.38+Math.PI)*5,-1,Math.cos(t*.38+Math.PI)*4-2);
+
+  /* Ico rotation */
+  ico.rotation.y=t*.18;ico.rotation.x=t*.07;
+  icoWire.rotation.copy(ico.rotation);
+  outerSphere.rotation.y=-t*.08;outerSphere.rotation.x=t*.04;
+
+  /* Rings */
+  rings.forEach(r=>{r.rotation.z+=r.userData.s;});
+  purpRing.rotation.z+=.0012;purpRing.rotation.x=Math.PI/3+Math.sin(t*.2)*.05;
+
+  /* Viz bars */
+  vizBars.forEach(b=>{
+    const h=.08+Math.abs(Math.sin(t*b.userData.speed+b.userData.phase))*.8;
+    b.scale.y=h;b.position.y=-.6+h*.25;
+  });
+
+  /* Particles drift */
+  const p1=pGeo1.attributes.position.array;
+  for(let i=0;i<400;i++){
+    p1[i*3+1]+=.005;p1[i*3]+=Math.sin(t+i)*.002;
+    if(p1[i*3+1]>8){p1[i*3+1]=-6;p1[i*3]=(Math.random()-.5)*18;}
+  }
+  pGeo1.attributes.position.needsUpdate=true;
+  const p2=pGeo2.attributes.position.array;
+  for(let i=0;i<150;i++){
+    p2[i*3+1]+=.008;p2[i*3]+=Math.sin(t*.7+i)*.003;
+    if(p2[i*3+1]>6){p2[i*3+1]=-5;p2[i*3]=(Math.random()-.5)*10;}
+  }
+  pGeo2.attributes.position.needsUpdate=true;
+
+  /* Horizon glow pulse */
+  hGlow.material.opacity=.25+Math.abs(Math.sin(t*.5))*.2;
+
+  renderer.render(scene,camera);
+})();
+})();
+</script>
+</body>
+</html>
